@@ -182,7 +182,7 @@ function vHome() {
   return `
   <section class="hero">
     <div>
-      <div class="kick">//Rone Concurseiro <span>Foco total: Polícia Militar</span></div>
+      <div class="kick">//FOCOKVEIRA <span>Foco total: Polícia Militar</span></div>
       <h1>Estude como<br>quem vai<br><span>vestir a farda.</span></h1>
       <p>Aulas, baterias de 30 questões e tutor 24h para a sua aprovação na PM${S.uf ? '-' + S.uf : ''}.</p>
       <div class="row">
@@ -240,6 +240,7 @@ function vTopics(sj) {
   <div class="card gold"><h2 style="margin:0 0 8px;color:var(--gold2)">${esc(sj.nome)}</h2>
     <div style="color:var(--mut);font-size:13px;margin-bottom:6px">Seu nível nesta matéria (a aula é montada em cima dele):</div>
     <div>${LEVELS.map(l => `<span class="pill ${l === lv ? 'on' : ''}" style="cursor:pointer" data-act="level" data-l="${l}">${l}</span>`).join('')}</div>
+    <div style="margin-top:10px"><button class="btn ghost sm" data-act="tutorOf" data-id="${sj.id}">Falar com o tutor de ${esc(sj.nome)}</button></div>
     ${sug && sug !== lv ? `<div class="warn" style="margin-top:6px">Pelo seu desempenho, o nível sugerido é <b>${sug}</b>. <a style="color:var(--gold2);cursor:pointer" data-act="level" data-l="${sug}">Aplicar</a></div>` : ''}
   </div>
   <h2 class="t">Escolha o conteúdo</h2>
@@ -282,7 +283,7 @@ Português do Brasil, tom de professor motivador, entre 1000 e 1400 palavras. Ci
     cur.lesson = r.text; S.lessons[sj.id + '||' + ui.topic] = Date.now(); persist();
     body.innerHTML = md(r.text) + (r.truncated ? '<p class="warn">A aula foi cortada por limite de tamanho. Peça ao tutor para continuar.</p>' : '');
     act.innerHTML = `<div class="card gold row" style="justify-content:space-between"><div><b style="color:var(--gold2)">Aula concluída.</b><div style="color:var(--mut);font-size:13px">Tire dúvidas com o tutor abaixo ou parta para a bateria.</div></div><button class="btn" data-act="startQuiz">Iniciar bateria de 30 questões</button></div>`;
-    chats.lesson = {turns:[], ctx:`Aula que acabou de ser dada (${sj.nome} — ${ui.topic}, banca ${b.id}, nível ${lv}):\n` + r.text.slice(0, 7000), busy:false, hello:'Terminou a aula? Mande sua dúvida sobre este conteúdo, a qualquer hora.'};
+    chats.lesson = {turns:[], subj:sj.id, ctx:`Aula que acabou de ser dada (${sj.nome} — ${ui.topic}, banca ${b.id}, nível ${lv}):\n` + r.text.slice(0, 7000), busy:false, hello:'Terminou a aula? Mande sua dúvida sobre este conteúdo, a qualquer hora.'};
     $('#lessonChat').innerHTML = chatHTML('lesson'); drawChat('lesson');
   } catch (e) {
     if (e.code === 'cancelled') return;
@@ -369,7 +370,7 @@ function finishQuiz() {
   cur.rec = rec;
   const tierAfter = tierOf(xpTotal()); cur.levelUp = tierAfter > tierBefore ? tierAfter : null;
   const errs = cur.questions.map((q, i) => ({q, a:cur.answers[i], i})).filter(x => x.a !== undefined && x.a !== x.q.g);
-  chats.result = {turns:[], busy:false, hello:'Errou alguma questão? Me diga o número e eu explico o raciocínio.',
+  chats.result = {turns:[], busy:false, subj:cur.subj, hello:'Errou alguma questão? Me diga o número e eu explico o raciocínio.',
     ctx:`A aluna acabou de fazer uma bateria de ${answered} questões estilo ${cur.banca} sobre "${cur.topic}" (${subjOf(cur.subj).nome}) e acertou ${hits}. Questões que ela errou:\n` +
       errs.slice(0, 12).map(x => `Q${x.i + 1}: ${x.q.e} | gabarito ${x.q.g} | marcou ${x.a} | comentário: ${x.q.c}`).join('\n')};
   ui.phase = 'result'; render(); window.scrollTo(0, 0);
@@ -496,15 +497,27 @@ function vRanking() {
   <div style="margin-top:16px"><button class="btn ghost sm" data-act="reset">${ui.confirmReset ? 'Clique de novo para apagar tudo' : 'Apagar histórico'}</button></div>`;
 }
 
-/* ---------- TUTOR ---------- */
+/* ---------- TUTOR (um por matéria) ---------- */
+const TUTORS = [...SUBJECTS, {id:'red', nome:'Redação Discursiva'}];
+const tutorOf = id => TUTORS.find(t => t.id === id);
+let lastTutor = 'port';
+function tutorChat(id) {
+  const t = tutorOf(id), key = 'tutor_' + id;
+  chats[key] ||= {turns:[], busy:false, subj:id, ctx:`Conversa livre com o aluno sobre ${t.nome}.`, hello:`Sou o tutor de ${t.nome}. Pergunte o que quiser sobre a matéria, a qualquer hora: eu explico, dou exemplos, corrijo seu raciocínio e mostro como as bancas cobram.`};
+  return key;
+}
 function vTutor() {
-  chats.tutor ||= {turns:[], busy:false, ctx:'Sem aula específica: responda dúvidas sobre qualquer matéria de concurso de Polícia Militar.', hello:'Pode perguntar qualquer coisa de concurso PM, a qualquer hora. Eu explico, dou exemplos e corrijo seu raciocínio.'};
-  return `<h2 class="t" style="margin-top:6px">Tutor 24h</h2><div id="tutorChat">${chatHTML('tutor')}</div>`;
+  const id = ui.tsubj || lastTutor; lastTutor = id;
+  const key = tutorChat(id);
+  return `<h2 class="t" style="margin-top:6px">Tutor 24h <small>um especialista para cada matéria</small></h2>
+  <div class="tpick">${TUTORS.map(t => `<span class="pill ${t.id === id ? 'on' : ''}" data-act="tsubj" data-id="${t.id}">${esc(t.nome)}</span>`).join('')}</div>
+  <div id="tutorChat">${chatHTML(key)}</div>`;
 }
 
 /* ---------- CHAT ---------- */
 function chatHTML(id) {
-  return `<div class="chat" id="chat-${id}"><div class="hd"><img src="logo.png" alt="">Tutor Rone — tire suas dúvidas</div>
+  const sj = chats[id] && chats[id].subj && tutorOf(chats[id].subj);
+  return `<div class="chat" id="chat-${id}"><div class="hd"><img src="logo-white.png" alt="">${sj ? 'Tutor de ' + esc(sj.nome) : 'Tutor FOCOKVEIRA'} — tire suas dúvidas</div>
     <div class="msgs" id="cm-${id}"></div>
     <div class="chips">${['Explique de outro jeito', 'Dê um exemplo prático', 'Quais as pegadinhas?', 'Faça um resumo rápido'].map(c => `<button data-act="chip" data-chat="${id}" data-t="${c}">${c}</button>`).join('')}</div>
     <div class="cin"><input type="text" id="ci-${id}" placeholder="Digite sua dúvida..." data-chat="${id}"><button class="btn" data-act="send" data-chat="${id}">Enviar</button></div></div>`;
@@ -523,7 +536,9 @@ async function chatSend(id, text) {
   if (!c || c.busy || !text) return;
   if (!sample) { c.turns.push({role:'user', content:text}, {role:'assistant', content:'O Claude não está disponível aqui. Abra a página dentro do Claude e permita o uso.', err:true}); drawChat(id); return; }
   c.turns.push({role:'user', content:text}); c.busy = true; c.stream = ''; drawChat(id);
-  const rules = `Você é o Tutor Rone, professor de todas as matérias de concurso para Polícia Militar (foco Cebraspe, FGV, Vunesp, IBFC e CEOSP), disponível 24h. Responda em português do Brasil, de forma clara, didática e motivadora, com exemplos práticos e, quando útil, a pegadinha típica de banca. Seja objetivo (até cerca de 250 palavras, a menos que peçam mais). Só cite artigo de lei ou súmula se tiver certeza; se não, diga para conferir na lei seca. Contexto:\n${c.ctx}`;
+  const sj = c.subj && tutorOf(c.subj);
+  const persona = sj ? `Você é o tutor especialista em ${sj.nome} para concurso de Polícia Militar${S.uf ? ' (PM-' + S.uf + ')' : ''}, com foco nas bancas Cebraspe, FGV, Vunesp, IBFC e CEOSP, disponível 24h. Responda só dentro de ${sj.nome}; se a dúvida for de outra matéria, diga em uma frase qual tutor consultar na aba Tutor 24h e não resolva a questão dessa outra matéria.` : 'Você é o tutor de concursos para Polícia Militar, disponível 24h.';
+  const rules = `${persona} Responda em português do Brasil, de forma clara, didática e motivadora, com exemplos práticos e, quando útil, a pegadinha típica de banca. Seja objetivo (até cerca de 250 palavras, a menos que peçam mais). Só cite artigo de lei ou súmula se tiver certeza; se não, diga para conferir na lei seca. Contexto:\n${c.ctx}`;
   let turns = c.turns.filter(t => !t.err).slice(-12);
   while (turns.length && turns[0].role !== 'user') turns.shift();
   try {
@@ -544,6 +559,8 @@ document.addEventListener('click', e => {
   else if (a === 'week') { ui.week = +el.dataset.w; render(); }
   else if (a === 'pm') { ui.pm = +el.dataset.m; ui.week = Math.floor((curW() - 1) / 4) === ui.pm ? curW() : ui.pm * 4 + 1; render(); }
   else if (a === 'cw') { S.curWeek = ui.week; persist(); render(); }
+  else if (a === 'tsubj') { ui.tsubj = el.dataset.id; render(); }
+  else if (a === 'tutorOf') { ui = {view:'tutor', phase:'list', tsubj:el.dataset.id}; cur = null; render(); window.scrollTo(0, 0); }
   else if (a === 'back-topics') { cur = null; ui.phase = 'topics'; ui.topic = null; ui.banca = null; render(); }
   else if (a === 'level') { S.levels[ui.subj] = el.dataset.l; persist(); render(); }
   else if (a === 'topic') { ui.topic = subjOf(ui.subj).topics[+el.dataset.i]; ui.phase = 'banca'; render(); window.scrollTo(0, 0); }

@@ -11,7 +11,7 @@ h1,h2,h3,h4,.name{font-family:Saira,sans-serif;text-transform:uppercase;letter-s
 .brand{display:flex;align-items:center;gap:12px;cursor:pointer}
 .logo{width:46px;height:46px;object-fit:contain;transition:transform .4s var(--ease)}
 .brand:hover .logo{transform:scale(1.08) rotate(-3deg)}
-.name{font-weight:800;font-size:20px;letter-spacing:.08em;color:var(--txt)}
+.name{font:700 20px Orbitron,sans-serif;letter-spacing:.07em;color:#fff;text-transform:uppercase}
 .sub{font:400 10px var(--mono);color:var(--gold);text-transform:uppercase;letter-spacing:.16em}
 nav{display:flex;gap:2px;overflow-x:auto}
 nav button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:10px 14px;font:500 12px var(--mono);text-transform:uppercase;letter-spacing:.14em;cursor:pointer;white-space:nowrap;transition:color .2s,border-color .2s}
@@ -211,3 +211,6 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .sw.lock b{color:var(--mut)}
 .sw.now{border-color:var(--gold)}
 @media(max-width:760px){.pin{flex-direction:column;align-items:flex-start;padding:20px}.ring.big{width:104px;height:104px}}
+
+.tpick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.tpick .pill{cursor:pointer;background:none;font-family:var(--mono)}.tpick .pill.on{background:var(--gold)}
+.cin .btn{white-space:nowrap;padding:12px 22px}.cin .btn::after{display:none}
