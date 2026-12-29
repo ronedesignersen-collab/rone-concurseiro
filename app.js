@@ -5,13 +5,13 @@ const subjOf = id => SUBJECTS.find(s => s.id === id);
 const bancaOf = id => BANCAS.find(b => b.id === id);
 
 /* ---------- estado e persistência ---------- */
-let S = {levels:{}, uf:'DF', sessions:[], lessons:{}, checks:{}, curWeek:0};
-let dbDoc = null, dbReady = false, saveT = null, sample = null;
+let S = {levels:{}, uf:'DF', sessions:[], lessons:{}, checks:{}, curWeek:0, name:'', photo:''};
+let dbDoc = null, dbReady = false, saveT = null, sample = null, assetsApi = null;
 
 try { const l = JSON.parse(localStorage.getItem('rone_v1')); if (l) S = merge(S, l); } catch (e) {}
 
 function merge(a, b) {
-  const m = {levels:{...(a.levels||{}), ...(b.levels||{})}, uf:b.uf || a.uf || '', sessions:[], lessons:{...(a.lessons||{}), ...(b.lessons||{})}, checks:{...(a.checks||{}), ...(b.checks||{})}, curWeek:b.curWeek || a.curWeek || 0};
+  const m = {levels:{...(a.levels||{}), ...(b.levels||{})}, uf:b.uf || a.uf || '', sessions:[], lessons:{...(a.lessons||{}), ...(b.lessons||{})}, checks:{...(a.checks||{}), ...(b.checks||{})}, curWeek:b.curWeek || a.curWeek || 0, name:b.name || a.name || '', photo:b.photo || a.photo || ''};
   const seen = new Set();
   for (const s of [...(a.sessions||[]), ...(b.sessions||[])]) if (!seen.has(s.id)) { seen.add(s.id); m.sessions.push(s); }
   m.sessions.sort((x, y) => x.ts - y.ts);
@@ -27,6 +27,7 @@ function persist() {
 async function initClaude() {
   if (!window.claude?.use) return;
   claude.use('sample').then(s => { sample = s; if (!cur) render(); }).catch(() => {});
+  claude.use('assets').then(x => { assetsApi = x; }).catch(() => {});
   try {
     const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
     if (!db || !user) return;
@@ -119,7 +120,9 @@ function render() {
   else if (ui.view === 'materias') app.innerHTML = vMaterias();
   else if (ui.view === 'ranking') app.innerHTML = vRanking();
   else if (ui.view === 'cronograma') app.innerHTML = vCrono();
+  else if (ui.view === 'perfil') app.innerHTML = vPerfil();
   else if (ui.view === 'tutor') app.innerHTML = vTutor();
+  const mi = $('#mini'); if (mi) mi.innerHTML = `<span class="ring tx t${tierOf(xpTotal()) + 1}"><img src="${esc(photoSrc() || 'logo.png')}" alt=""></span>`;
   mountChats();
 }
 
@@ -359,10 +362,12 @@ function finishQuiz() {
   const answered = cur.answers.length;
   if (!answered) { ui.phase = 'lesson'; render(); $('#lessonBody').innerHTML = md(cur.lesson); return; }
   const hits = cur.answers.filter((a, i) => a === cur.questions[i].g).length;
+  const tierBefore = tierOf(xpTotal());
   const rec = {id:Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts:Date.now(), date:dayKey(new Date()),
     subj:cur.subj, topic:cur.topic, banca:cur.banca, level:cur.level, total:answered, hits};
   S.sessions.push(rec); persist();
   cur.rec = rec;
+  const tierAfter = tierOf(xpTotal()); cur.levelUp = tierAfter > tierBefore ? tierAfter : null;
   const errs = cur.questions.map((q, i) => ({q, a:cur.answers[i], i})).filter(x => x.a !== undefined && x.a !== x.q.g);
   chats.result = {turns:[], busy:false, hello:'Errou alguma questão? Me diga o número e eu explico o raciocínio.',
     ctx:`A aluna acabou de fazer uma bateria de ${answered} questões estilo ${cur.banca} sobre "${cur.topic}" (${subjOf(cur.subj).nome}) e acertou ${hits}. Questões que ela errou:\n` +
@@ -374,6 +379,7 @@ function vResult() {
   const qs = cur.questions.map((q, i) => ({q, a:cur.answers[i], i})).filter(x => x.a !== undefined);
   const nota = b.ce ? `<div style="text-align:center;color:var(--mut);margin-top:6px">Nota Cebraspe (certos − errados): <b style="color:var(--gold2)">${h - err}</b></div>` : '';
   return `<div class="crumb"><a data-act="nav" data-v="materias">Matérias</a> › ${esc(subjOf(cur.subj).nome)} › ${esc(cur.topic)} › Resultado</div>
+  ${cur.levelUp != null ? `<div class="pcard tx t${cur.levelUp + 1}" style="margin-bottom:12px"><div class="pin"><div class="kick">//SUBIU DE NÍVEL</div><h2 style="margin:4px 0">${esc(TIERS[cur.levelUp].n)} · ${esc(TIERS[cur.levelUp].c)}</h2><div>Nova cor de maestria desbloqueada no seu perfil.</div></div></div>` : ''}
   <div class="card gold"><div class="big-score">${pct(h, n)}%</div>
     <div style="text-align:center;color:var(--mut)">${h} acertos · ${err} erros · ${n} questões</div>${nota}
     <div class="row" style="justify-content:center;margin-top:16px">
@@ -386,6 +392,78 @@ function vResult() {
   <div class="card">${qs.map(x => `<div class="rv"><b>${x.i + 1}.</b> ${esc(x.q.e)}<br>
     <span class="${x.a === x.q.g ? 'ok' : 'no'}">Sua resposta: ${b.ce ? (x.a === 'C' ? 'CERTO' : 'ERRADO') : x.a}</span> · Gabarito: ${b.ce ? (x.q.g === 'C' ? 'CERTO' : 'ERRADO') : x.q.g}
     <div style="color:var(--mut);margin-top:4px">${esc(x.q.c)}</div></div>`).join('')}</div>`;
+}
+
+/* ---------- PERFIL / MAESTRIA ---------- */
+const TIERS = [
+  {n:'Recruta', c:'Aço', r:'Comum', xp:0},
+  {n:'Aspirante', c:'Camuflado', r:'Incomum', xp:500},
+  {n:'Cadete', c:'Sangue', r:'Raro', xp:1500},
+  {n:'Sargento', c:'Rubi', r:'Raro', xp:3500},
+  {n:'Subtenente', c:'Gelo', r:'Épico', xp:7000},
+  {n:'Tenente', c:'Opala', r:'Épico', xp:12000},
+  {n:'Capitão', c:'Ouro', r:'Lendário', xp:20000},
+  {n:'Coronel', c:'Nebulosa', r:'Mítico', xp:32000}
+];
+function xpTotal() {
+  const dn = doneSet(); let x = 0;
+  for (const s of S.sessions) x += s.total * 2 + s.hits * 3;
+  x += Object.keys(S.lessons).length * 10;
+  for (let w = 1; w <= PLAN.length; w++) for (let d = 0; d < 7; d++) for (let k = 0; k < PLAN[w - 1].d[d].b.length; k++) if (blkPct(w, d, k, dn) === 100) x += 15;
+  return x;
+}
+function tierOf(xp) { let i = 0; TIERS.forEach((t, j) => { if (xp >= t.xp) i = j; }); return i; }
+function photoSrc() {
+  if (S.photo) return '/_blob/' + S.photo;
+  try { return localStorage.getItem('rone_photo') || ''; } catch (e) { return ''; }
+}
+function vPerfil() {
+  const t = stats(), xp = xpTotal(), ti = tierOf(xp), T = TIERS[ti], nx = TIERS[ti + 1];
+  const p = nx ? Math.min(100, Math.round((xp - T.xp) * 100 / (nx.xp - T.xp))) : 100;
+  const dn = doneSet(), cw = curW(), pm = Math.floor((cw - 1) / 4);
+  const subs = Object.entries(t.bySubj).map(([id, a]) => ({id, ...a, p:pct(a.h, a.q)})).sort((x, y) => y.p - x.p || y.q - x.q).slice(0, 5);
+  const ph = photoSrc();
+  return `<div class="pcard tx t${ti + 1}"><div class="pin">
+    <label class="ring tx t${ti + 1} big" for="photoIn" title="Trocar foto"><img src="${esc(ph || 'logo.png')}" alt=""><span class="cam">Trocar foto</span></label>
+    <input type="file" id="photoIn" accept="image/*" hidden>
+    <div class="pinfo">
+      <div class="kick">//NÍVEL ${ti + 1} DE ${TIERS.length} · ${esc(T.r)}</div>
+      <input type="text" id="pname" class="pname" maxlength="28" placeholder="Seu nome" value="${esc(S.name)}" data-act-change="pname">
+      <div class="ptitle">${esc(T.n)} <span>· Maestria ${esc(T.c)}</span></div>
+      <div class="xpbar"><i style="width:${p}%"></i></div>
+      <div class="xpl">${xp.toLocaleString('pt-BR')} XP ${nx ? '· faltam ' + (nx.xp - xp).toLocaleString('pt-BR') + ' XP para ' + esc(nx.n) + ' (' + esc(nx.c) + ')' : '· nível máximo atingido'}</div>
+      <div id="photoMsg" class="xpl"></div>
+    </div></div></div>
+  <div class="grid g4" style="margin-top:14px">
+    <div class="card stat"><b>${t.q}</b><span>Questões feitas</span></div>
+    <div class="card stat"><b>${t.h}</b><span>Acertos</span></div>
+    <div class="card stat"><b>${pct(t.h, t.q)}%</b><span>Taxa de acerto</span></div>
+    <div class="card stat"><b>${t.streak}</b><span>Dias seguidos</span></div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><h3 style="margin:0 0 6px;font-size:18px">Matérias que mais domino</h3>${subs.length ? subs.map((s, i) => `<div class="rk"><div><div style="font-size:14px">${i + 1}. ${esc(subjOf(s.id).nome)}</div><div class="bar"><i style="width:${s.p}%"></i></div></div><b style="color:var(--gold)">${s.p}% <small style="color:var(--mut);font-weight:400">(${s.q} q)</small></b></div>`).join('') : '<p style="color:var(--mut)">Faça sua primeira bateria para aparecer aqui.</p>'}</div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:18px">Cronograma</h3>${pbar('Mês ' + (pm + 1), monthPct(pm, dn))}${pbar('Semana ' + cw, weekPct(cw, dn))}${pbar('Plano completo (24 semanas)', avg([0, 1, 2, 3, 4, 5].map(m => monthPct(m, dn))))}
+      <button class="btn ghost sm" style="margin-top:8px" data-act="nav" data-v="ranking">Ver ranking completo</button></div>
+  </div>
+  <h2 class="t">Níveis de maestria <small>quanto mais evolui, mais rara a cor</small></h2>
+  <div class="grid g4">${TIERS.map((x, i) => `<div class="card sw ${i > ti ? 'lock' : ''} ${i === ti ? 'now' : ''}"><div class="swb tx t${i + 1}"></div>
+    <b>${i + 1}. ${esc(x.n)}</b><div class="mono">${esc(x.c)} · ${esc(x.r)}</div><div class="mono">${x.xp.toLocaleString('pt-BR')} XP${i === ti ? ' · VOCÊ ESTÁ AQUI' : i > ti ? ' · BLOQUEADO' : ' · CONQUISTADO'}</div></div>`).join('')}</div>
+  <div class="card" style="margin-top:14px;color:var(--mut);font-size:13px"><b style="color:var(--txt)">Como ganhar XP:</b> cada questão respondida vale 2 XP, cada acerto soma mais 3 XP, cada aula concluída vale 10 XP e cada bloco do cronograma concluído vale 15 XP.</div>`;
+}
+async function setPhoto(file) {
+  const msg = $('#photoMsg'); if (!file) return;
+  try {
+    msg.textContent = 'Processando a foto...';
+    const bmp = await createImageBitmap(file), s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
+    c.width = c.height = 384; c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 384, 384);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85));
+    if (assetsApi) {
+      const up = await assetsApi.upload(blob); S.photo = up.id; persist();
+    } else {
+      localStorage.setItem('rone_photo', c.toDataURL('image/jpeg', .8));
+    }
+    render();
+  } catch (e) { msg.textContent = 'Não consegui salvar a foto. Tente outra imagem.'; }
 }
 
 /* ---------- RANKING ---------- */
@@ -487,10 +565,12 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.dataset.actChange === 'uf') { S.uf = e.target.value; persist(); }
+  else if (e.target.dataset.actChange === 'pname') { S.name = e.target.value.trim(); persist(); render(); }
+  else if (e.target.id === 'photoIn') setPhoto(e.target.files[0]);
 });
 
 /* ---------- início ---------- */
 const h0 = (location.hash || '').slice(1);
-if (['home', 'cronograma', 'materias', 'ranking', 'tutor'].includes(h0)) ui.view = h0;
+if (['home', 'cronograma', 'materias', 'ranking', 'tutor', 'perfil'].includes(h0)) ui.view = h0;
 render();
 initClaude();
