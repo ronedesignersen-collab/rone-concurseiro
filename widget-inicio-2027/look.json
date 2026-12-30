@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "Saudação por horário (Bom dia, Boa tarde, Boa noite, Lívia) com a data; reflexão do dia; as 3 prioridades do dia, cada uma com botão para marcar como feita; copos de água do dia com botão de adicionar; Índice do dia",
+  "asked": "widget on the Home Screen of the first screen of the panel (Início): greeting by time with her name, Top 3, water",
+  "theme": false,
+  "build": "tasks",
+  "things": ["agenda page with a ribbon", "sticky tag", "water glass", "tick box", "bookmark", "paper planner tab"],
+  "ideas": [
+    {"name": "Página de agenda", "body": "cream page, pink greeting, 3 rows with round ticks, row of water drops", "holds": "ticks = priorities, drops = water", "detail": "no scene", "own": false, "ground": "#FFF6DF #3F2A35 #E889A6 #2A1D24", "type": "rounded", "rows": "round tick + name, 40 tall", "fit": 5, "calm": false},
+    {"name": "Anel do dia", "body": "big ring with the day index, greeting at the side", "holds": "ring = index of the day", "detail": "no rows in small", "own": false, "ground": "#FDEEF1 #3F2A35 #E889A6 #2A1D24", "type": "rounded", "rows": "short rows beside the ring", "fit": 4, "calm": false},
+    {"name": "Copo que enche", "body": "glass shape that fills with water drops count", "holds": "fill = water", "detail": "no rows in small", "own": true, "ground": "#EAF5FC #1F3A4D #5DA9DD #14232E", "type": "rounded", "rows": "ticks at right", "fit": 3, "calm": false},
+    {"name": "Cartão calmo", "body": "white card, ink text, one pink accent for ticks and drops", "holds": "ticks and drops in accent", "detail": "no ornament", "own": false, "ground": "#FFFFFF #3F2A35 #D9678C #1C1C1E", "type": "default", "rows": "plain rows", "fit": 5, "calm": true}
+  ]
+}
